@@ -29,9 +29,9 @@ OpenAI 模型通过 `speak_reply(text, voice, language)` 工具决定最终口�
 
 以下视频展示了 RTX 3090 上 `app`、Qwen3-ASR 与 Qwen3-TTS 三服务同时在线时的实际实时语音对话：
 
-<video controls muted playsinline preload="metadata" width="100%" src="https://raw.githubusercontent.com/colleryu/voxstream/main/vedio/voxstream-demo.mp4"></video>
+[![VoxStream RTX 3090 实时语音聊天演示](vedio/voxstream-demo-poster.jpg)](vedio/voxstream-demo.mp4)
 
-[直接打开演示视频](vedio/voxstream-demo.mp4)
+[直接播放演示视频](https://raw.githubusercontent.com/colleryu/voxstream/main/vedio/voxstream-demo.mp4)（约 2 分 21 秒）
 
 在当前 RTX 3090 单路回环测试口径下，最新一次“停止说话到首段音频”为约 `0.85 s`（ASR 定稿 `25.4 ms` + Agent/TTS 首音 `823.9 ms`），热态正常预期约 `0.8-1.1 s`，可概括为**约 1 秒级首音**。当外部 LLM 的首个工具 delta 与 reasoning 抖动到极值时，首音可能拉长到约 `2.2-2.6 s`，因此不构成“稳定低于 1 秒”的 SLA。完整实验过程与数据见 [RTX 3090 推理优化报告](docs/voxstream-rtx3090-optimization.md)。
 
