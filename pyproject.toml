@@ -1,0 +1,21 @@
+[project]
+name = "voxstream"
+version = "0.1.0"
+description = "FastAPI voice chat demo using OpenAI tool calling and Qwen3-TTS"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "dotenv>=0.9.9",
+    "fastapi>=0.168.3",
+    "httpx>=0.29.0",
+    "openai>=3.74.1",
+    "uvicorn>=0.58.0",
+    "websockets>=17.4",
+]
+
+[project.scripts]
+voxstream = "voxstream:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"

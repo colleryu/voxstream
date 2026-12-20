@@ -1,0 +1,21 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Local configuration and generated audio
+.env
+*.wav
+
+# Local screen recording; publish only the compressed demo
+vedio/*.mp4
+!vedio/voxstream-demo.mp4

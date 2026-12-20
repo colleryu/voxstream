@@ -1,0 +1,51 @@
+# Validated remote profile for an RTX 3090 24 GB host (driver 595.58.03).
+# Use with:
+#   docker compose -f compose.yaml -f compose.remote.yaml <command>
+services:
+  app:
+    environment:
+      # The current offline test WAV has a ~700 ms pause after its first word.
+      QWEN3_ASR_SILENCE_DURATION_MS: "700"
+      VOXSTREAM_STREAMING_TTS: "${VOXSTREAM_STREAMING_TTS:-true}"
+      VOXSTREAM_STREAMING_TTS_MIN_CHARS: "${VOXSTREAM_STREAMING_TTS_MIN_CHARS:-12}"
+      # Soft punctuation only accelerates the first segment; later segments
+      # coalesce up to the max size to avoid pause inflation.
+      VOXSTREAM_STREAMING_TTS_MIN_SOFT_CHARS: "${VOXSTREAM_STREAMING_TTS_MIN_SOFT_CHARS:-12}"
+      VOXSTREAM_STREAMING_TTS_MAX_CHARS: "${VOXSTREAM_STREAMING_TTS_MAX_CHARS:-120}"
+    volumes:
+      # Overlay source and benchmark scripts so code-only changes do not require
+      # rebuilding the 18 GB model image.
+      - type: bind
+        source: ./src/voxstream
+        target: /opt/voxstream/.venv/lib/python3.12/site-packages/voxstream
+        read_only: true
+      - type: bind
+        source: ./scripts
+        target: /app/scripts
+        read_only: true
+
+  tts:
+    environment:
+      QWEN3_TTS_KV_CACHE_BYTES: "2GiB"
+      QWEN3_TTS_MAX_RUNNING_REQUESTS: "1"
+      QWEN3_TTS_MAX_QUEUED_REQUESTS: "4"
+      QWEN3_TTS_DISABLE_CUDA_GRAPH: "false"
+      QWEN3_TTS_DISABLE_PREFILL_CUDA_GRAPH: "true"
+      QWEN3_TTS_MAX_PREFILL_TOKENS: "512"
+      QWEN3_TTS_DETERMINISTIC_INFERENCE: "true"
+      QWEN3_TTS_ENABLE_STATEFUL_CODEC_DECODER: "false"
+      QWEN3_TTS_INCREMENTAL_CODEC_CUDA_GRAPH: "false"
+      QWEN3_TTS_INCREMENTAL_CODEC_COMPILE: "false"
+      QWEN3_TTS_INITIAL_CUDA_GRAPH: "true"
+      QWEN3_TTS_FOLLOWUP_CUDA_GRAPH: "true"
+
+  asr:
+    environment:
+      QWEN3_ASR_ATTENTION_BACKEND: "flashinfer"
+      QWEN3_ASR_ENABLE_PRE_LM_ENCODER: "true"
+      QWEN3_ASR_ENABLE_ENCODER_CUDA_GRAPH: "true"
+      QWEN3_ASR_DISABLE_PREFILL_CUDA_GRAPH: "false"
+      QWEN3_ASR_ENABLE_TORCH_COMPILE: "false"
+      QWEN3_ASR_KV_CACHE_BYTES: "512MiB"
+      QWEN3_ASR_MAX_RUNNING_REQUESTS: "1"
+      QWEN3_ASR_MAX_QUEUED_REQUESTS: "1"

@@ -1,0 +1,160 @@
+name: voxstream
+
+x-voxstream-runtime: &voxstream-runtime
+  image: ${VOXSTREAM_IMAGE:-voxstream:0.1.0}
+  build:
+    context: .
+    dockerfile: Dockerfile
+    target: runtime
+    args:
+      PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.12-slim-bookworm}
+      UV_VERSION: ${UV_VERSION:-0.14.0}
+      SGLANG_OMNI_VERSION: ${SGLANG_OMNI_VERSION:-0.3.0}
+  restart: unless-stopped
+  init: true
+  logging:
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "3"
+
+services:
+  app:
+    <<: *voxstream-runtime
+    command: ["/opt/voxstream/.venv/bin/voxstream"]
+    env_file:
+      - .env
+    environment:
+      VOXSTREAM_HOST: "0.0.0.0"
+      VOXSTREAM_PORT: "8010"
+      QWEN3_ASR_URL: "http://asr:8001"
+      QWEN3_TTS_URL: "http://tts:8000"
+    ports:
+      - "${VOXSTREAM_BIND_HOST:-127.0.0.1}:${VOXSTREAM_PUBLISH_PORT:-8010}:8010"
+    mem_limit: "${VOXSTREAM_APP_MEM_LIMIT:-1g}"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8010/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  tts:
+    <<: *voxstream-runtime
+    command: ["/bin/bash", "/app/scripts/serve_qwen3_tts.sh"]
+    environment:
+      VOXSTREAM_VENV: "/opt/omni-venv"
+      HOST: "0.0.0.0"
+      PORT: "8000"
+      CUDA_VISIBLE_DEVICES: "${QWEN3_TTS_CUDA_VISIBLE_DEVICES:-0}"
+      QWEN3_TTS_MODEL_PATH: "/models/Qwen3-TTS-12Hz-1.7B-CustomVoice"
+      QWEN3_TTS_CODEC_STATE_SLOTS: "${QWEN3_TTS_CODEC_STATE_SLOTS:-1}"
+      QWEN3_TTS_ENABLE_STATEFUL_CODEC_DECODER: "${QWEN3_TTS_ENABLE_STATEFUL_CODEC_DECODER:-false}"
+      QWEN3_TTS_INITIAL_CUDA_GRAPH: "${QWEN3_TTS_INITIAL_CUDA_GRAPH:-true}"
+      QWEN3_TTS_FOLLOWUP_CUDA_GRAPH: "${QWEN3_TTS_FOLLOWUP_CUDA_GRAPH:-false}"
+      QWEN3_TTS_INCREMENTAL_CODEC_CUDA_GRAPH: "${QWEN3_TTS_INCREMENTAL_CODEC_CUDA_GRAPH:-false}"
+      QWEN3_TTS_INCREMENTAL_CODEC_COMPILE: "${QWEN3_TTS_INCREMENTAL_CODEC_COMPILE:-false}"
+      QWEN3_TTS_DETERMINISTIC_INFERENCE: "${QWEN3_TTS_DETERMINISTIC_INFERENCE:-true}"
+      QWEN3_TTS_MAX_RUNNING_REQUESTS: "${QWEN3_TTS_MAX_RUNNING_REQUESTS:-1}"
+      QWEN3_TTS_MAX_QUEUED_REQUESTS: "${QWEN3_TTS_MAX_QUEUED_REQUESTS:-4}"
+      QWEN3_TTS_DISABLE_CUDA_GRAPH: "${QWEN3_TTS_DISABLE_CUDA_GRAPH:-false}"
+      QWEN3_TTS_DISABLE_PREFILL_CUDA_GRAPH: "${QWEN3_TTS_DISABLE_PREFILL_CUDA_GRAPH:-true}"
+      QWEN3_TTS_MAX_PREFILL_TOKENS: "${QWEN3_TTS_MAX_PREFILL_TOKENS:-512}"
+      QWEN3_TTS_MEM_FRACTION_STATIC: "${QWEN3_TTS_MEM_FRACTION_STATIC:-0.96}"
+      QWEN3_TTS_KV_CACHE_BYTES: "${QWEN3_TTS_KV_CACHE_BYTES:-}"
+      QWEN3_TTS_CPU_OFFLOAD_GB: "${QWEN3_TTS_CPU_OFFLOAD_GB:-}"
+      QWEN3_TTS_ATTENTION_BACKEND: "${QWEN3_TTS_ATTENTION_BACKEND:-}"
+      QWEN3_TTS_SAMPLING_BACKEND: "${QWEN3_TTS_SAMPLING_BACKEND:-}"
+      QWEN3_TTS_VOCODER_MAX_BATCH_SIZE: "${QWEN3_TTS_VOCODER_MAX_BATCH_SIZE:-}"
+      QWEN3_TTS_VOCODER_INITIAL_MAX_BATCH_SIZE: "${QWEN3_TTS_VOCODER_INITIAL_MAX_BATCH_SIZE:-}"
+      QWEN3_TTS_VOCODER_FOLLOWUP_MAX_BATCH_SIZE: "${QWEN3_TTS_VOCODER_FOLLOWUP_MAX_BATCH_SIZE:-}"
+      QWEN3_TTS_FOLLOWUP_WORKER_COUNT: "${QWEN3_TTS_FOLLOWUP_WORKER_COUNT:-}"
+    volumes:
+      - tts_sglang_cache:/root/.cache/sglang
+      - type: bind
+        source: ./scripts/serve_qwen3_tts.sh
+        target: /app/scripts/serve_qwen3_tts.sh
+        read_only: true
+      - type: bind
+        source: ${VOXSTREAM_MODELS_DIR:-./models}
+        target: /models
+        read_only: true
+    ports:
+      - "${QWEN3_TTS_BIND_HOST:-127.0.0.1}:${QWEN3_TTS_PUBLISH_PORT:-8000}:8000"
+    mem_limit: "${QWEN3_TTS_MEM_LIMIT:-8g}"
+    shm_size: "${QWEN3_TTS_SHM_SIZE:-2gb}"
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 180s
+
+  asr:
+    <<: *voxstream-runtime
+    command: ["/bin/bash", "/app/scripts/serve_qwen3_asr.sh"]
+    environment:
+      VOXSTREAM_VENV: "/opt/omni-venv"
+      HOST: "0.0.0.0"
+      PORT: "8001"
+      CUDA_VISIBLE_DEVICES: "${QWEN3_ASR_CUDA_VISIBLE_DEVICES:-0}"
+      QWEN3_ASR_MODEL_PATH: "/models/Qwen3-ASR-0.6B"
+      QWEN3_ASR_MODEL_NAME: "${QWEN3_ASR_MODEL_NAME:-Qwen/Qwen3-ASR-0.6B}"
+      QWEN3_ASR_KV_CACHE_BYTES: "${QWEN3_ASR_KV_CACHE_BYTES:-128MiB}"
+      QWEN3_ASR_MAX_RUNNING_REQUESTS: "${QWEN3_ASR_MAX_RUNNING_REQUESTS:-1}"
+      QWEN3_ASR_MAX_QUEUED_REQUESTS: "${QWEN3_ASR_MAX_QUEUED_REQUESTS:-1}"
+      QWEN3_ASR_ENABLE_PRE_LM_ENCODER: "${QWEN3_ASR_ENABLE_PRE_LM_ENCODER:-false}"
+      QWEN3_ASR_ENABLE_ENCODER_CUDA_GRAPH: "${QWEN3_ASR_ENABLE_ENCODER_CUDA_GRAPH:-false}"
+      QWEN3_ASR_DISABLE_PREFILL_CUDA_GRAPH: "${QWEN3_ASR_DISABLE_PREFILL_CUDA_GRAPH:-true}"
+      QWEN3_ASR_ENABLE_TORCH_COMPILE: "${QWEN3_ASR_ENABLE_TORCH_COMPILE:-false}"
+      QWEN3_ASR_STREAM_EMIT_INTERVAL_S: "${QWEN3_ASR_STREAM_EMIT_INTERVAL_S:-0.01}"
+      QWEN3_ASR_MM_ATTENTION_BACKEND: "${QWEN3_ASR_MM_ATTENTION_BACKEND:-}"
+      QWEN3_ASR_ATTENTION_BACKEND: "${QWEN3_ASR_ATTENTION_BACKEND:-triton}"
+      QWEN3_ASR_DTYPE: "${QWEN3_ASR_DTYPE:-float16}"
+      QWEN3_ASR_CPU_OFFLOAD_GB: "${QWEN3_ASR_CPU_OFFLOAD_GB:-}"
+      QWEN3_ASR_PREFILL_COALESCE_REQUESTS: "${QWEN3_ASR_PREFILL_COALESCE_REQUESTS:-0}"
+      QWEN3_ASR_REQUEST_BUILD_MAX_WORKERS: "${QWEN3_ASR_REQUEST_BUILD_MAX_WORKERS:-1}"
+      QWEN3_ASR_REQUEST_BUILD_MAX_PENDING: "${QWEN3_ASR_REQUEST_BUILD_MAX_PENDING:-4}"
+      QWEN3_ASR_PRE_LM_CACHE_SIZE_BYTES: "${QWEN3_ASR_PRE_LM_CACHE_SIZE_BYTES:-}"
+      QWEN3_ASR_PRE_LM_CACHE_MAX_ENTRIES: "${QWEN3_ASR_PRE_LM_CACHE_MAX_ENTRIES:-}"
+      QWEN3_ASR_PRE_LM_MAX_BATCH_SIZE: "${QWEN3_ASR_PRE_LM_MAX_BATCH_SIZE:-}"
+    volumes:
+      - asr_sglang_cache:/root/.cache/sglang
+      - type: bind
+        source: ./scripts/serve_qwen3_asr.sh
+        target: /app/scripts/serve_qwen3_asr.sh
+        read_only: true
+      - type: bind
+        source: ${VOXSTREAM_MODELS_DIR:-./models}
+        target: /models
+        read_only: true
+    ports:
+      - "${QWEN3_ASR_BIND_HOST:-127.0.0.1}:${QWEN3_ASR_PUBLISH_PORT:-8001}:8001"
+    mem_limit: "${QWEN3_ASR_MEM_LIMIT:-6g}"
+    shm_size: "${QWEN3_ASR_SHM_SIZE:-2gb}"
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 180s
+
+volumes:
+  tts_sglang_cache:
+  asr_sglang_cache:

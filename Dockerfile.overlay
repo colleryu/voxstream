@@ -1,0 +1,23 @@
+ARG BASE_IMAGE=voxstream:0.1.0-base
+FROM ${BASE_IMAGE}
+
+ARG QWEN_TTS_VERSION=0.1.1
+ARG CUDA_NVCC_VERSION=13.0.88
+ARG CUDA_CRT_VERSION=13.0.88
+ARG CUDA_NVVM_VERSION=13.0.88
+ARG CUDA_RUNTIME_VERSION=13.0.96
+ARG CUDA_CCCL_VERSION=13.0.85
+
+RUN /usr/local/bin/uv pip install \
+    --python /opt/omni-venv/bin/python \
+    --no-cache \
+    --no-deps \
+    "qwen-tts==${QWEN_TTS_VERSION}" \
+    && /usr/local/bin/uv pip install \
+    --python /opt/omni-venv/bin/python \
+    --no-cache \
+    "nvidia-cuda-nvcc==${CUDA_NVCC_VERSION}" \
+    "nvidia-cuda-crt==${CUDA_CRT_VERSION}" \
+    "nvidia-nvvm==${CUDA_NVVM_VERSION}" \
+    "nvidia-cuda-runtime==${CUDA_RUNTIME_VERSION}" \
+    "nvidia-cuda-cccl==${CUDA_CCCL_VERSION}"
